@@ -7,6 +7,12 @@ local Word   = m.R('AZ', 'az', '__', '\x80\xff') * m.R('AZ', 'az', '09', '__', '
 local Symbol = m.P'=='
             +  m.P'~='
             +  m.P'--'
+            -- LuaEx:
+            +  m.P'=>'
+            +  m.P'??'
+            +  m.P'?.'
+            +  m.P'|>'
+            -- end LuaEx
             -- non-standard:
             +  m.P'<<='
             +  m.P'>>='

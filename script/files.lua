@@ -786,7 +786,8 @@ end
 ---@param uri uri
 ---@return boolean
 function m.isLua(uri)
-    if util.stringEndWith(uri:lower(), '.lua') then
+    if util.stringEndWith(uri:lower(), '.lua')
+    or util.stringEndWith(uri:lower(), '.luex') then
         return true
     end
     -- check customed assoc, e.g. `*.lua.txt = *.lua`

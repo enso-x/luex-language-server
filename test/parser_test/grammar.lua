@@ -176,6 +176,8 @@ check 'Exp'
 '1 + 2 * 3',
 '- 1 + 2 * 3',
 'a + a * -b',
+'a ?? b',
+'a |> print',
 
 '(1)',
 '(1 + 2)',
@@ -192,6 +194,8 @@ check 'Exp'
 'get_point().x',
 'obj:remove()',
 '(...)[1]',
+'user?.profile?.name',
+'user?.profile?.getName?.()',
 
 'function () end',
 'function (...) end',
@@ -219,6 +223,14 @@ check 'Action'
 'local x, y, z = 1, 2, 3',
 'x = function () end',
 'x.y = function () end',
+'local test = fn(a, b) => a + b',
+'local doubled = value => value * 2',
+[==[local block = fn(x) => do
+    local y = x * 2
+    return y + 1
+end]==],
+'x += 1',
+'test(1, 2) |> print',
 
 'func()',
 'func(1, 2)',

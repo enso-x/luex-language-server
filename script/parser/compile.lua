@@ -130,6 +130,8 @@ local UnarySymbol = {
 
 local BinarySymbol = {
     ['or']  = 1,
+    ['??']  = 1,
+    ['|>']  = 1,
     ['and'] = 2,
     ['<=']  = 3,
     ['>=']  = 3,
@@ -237,7 +239,7 @@ local State, Lua, Line, LineOffset, Chunk, Tokens, Index, LastTokenFinish, Mode,
 
 local LocalLimit = 200
 
-local parseExp, parseAction
+local parseExp, parseAction, parseActions
 
 ---@class parser.state.err
 ---@field type string
@@ -2098,7 +2100,38 @@ local function parseSimple(node, funcName)
         end
         skipSpace()
         local token = Tokens[Index + 1]
-        if token == '.' then
+        if token == '?.' and Tokens[Index + 3] == '(' then
+            if funcName then
+                break
+            end
+            Index = Index + 2
+            skipSpace()
+            local startPos = getPosition(Tokens[Index], 'left')
+            local call = {
+                type   = 'call',
+                start  = node.start,
+                node   = node,
+            }
+            Index = Index + 2
+            local args = parseExpList()
+            if Tokens[Index + 1] == ')' then
+                call.finish = getPosition(Tokens[Index], 'right')
+                Index = Index + 2
+            else
+                call.finish = lastRightPosition()
+                missSymbol ')'
+            end
+            if args then
+                args.type   = 'callargs'
+                args.start  = startPos
+                args.finish = call.finish
+                args.parent = call
+                call.args   = args
+            end
+            checkAmbiguityCall(call, startPos)
+            node.parent = call
+            node = call
+        elseif token == '.' or token == '?.' then
             local dot = {
                 type   = token,
                 start  = getPosition(Tokens[Index], 'left'),
@@ -2429,7 +2462,7 @@ local function isChunkFinishToken(token)
     return true
 end
 
-local function parseActions()
+function parseActions()
     local rtn, last
     while true do
         skipSpace(true)
@@ -2796,9 +2829,133 @@ local function parseLambda(isDoublePipe)
     return lambda
 end
 
+local function parseLuaExLambda()
+    local token = Tokens[Index + 1]
+    local lambdaLeft = getPosition(Tokens[Index], 'left')
+    local lambdaRight = getPosition(Tokens[Index] + #token - 1, 'right')
+    local lambda = {
+        type   = 'function',
+        start  = lambdaLeft,
+        finish = lambdaRight,
+        bstart = lambdaRight,
+        keyword = {
+            [1] = lambdaLeft,
+            [2] = lambdaRight,
+        },
+        hasReturn = true,
+    }
+    local LastLocalCount = LocalCount
+    LocalCount = 0
+    pushChunk(lambda)
+
+    local params = {
+        type   = 'funcargs',
+        start  = lambdaLeft,
+        finish = lambdaRight,
+        parent = lambda,
+    }
+    lambda.args = params
+
+    if token == 'fn' then
+        Index = Index + 2
+        skipSpace(true)
+        if Tokens[Index + 1] == '(' then
+            local parenLeft = getPosition(Tokens[Index], 'left')
+            Index = Index + 2
+            params = parseParams(params)
+            params.type   = 'funcargs'
+            params.start  = parenLeft
+            params.finish = lastRightPosition()
+            params.parent = lambda
+            lambda.args   = params
+            skipSpace(true)
+            if Tokens[Index + 1] == ')' then
+                local parenRight = getPosition(Tokens[Index], 'right')
+                params.finish = parenRight
+                lambda.finish = parenRight
+                lambda.bstart = parenRight
+                Index = Index + 2
+            else
+                lambda.finish = lastRightPosition()
+                lambda.bstart = lambda.finish
+                missSymbol ')'
+            end
+        else
+            missSymbol '('
+        end
+    else
+        local param = createLocal {
+            start  = lambdaLeft,
+            finish = lambdaRight,
+            parent = params,
+            [1]    = token,
+        }
+        params[1] = param
+        Index = Index + 2
+    end
+
+    skipSpace(true)
+    if Tokens[Index + 1] == '=>' then
+        local arrowRight = getPosition(Tokens[Index] + 1, 'right')
+        lambda.finish = arrowRight
+        lambda.bstart = arrowRight
+        Index = Index + 2
+    else
+        missSymbol '=>'
+    end
+
+    skipSpace(true)
+    if Tokens[Index + 1] == 'do' then
+        local doRight = getPosition(Tokens[Index] + 1, 'right')
+        lambda.finish = doRight
+        lambda.bstart = doRight
+        Index = Index + 2
+        parseActions()
+        popChunk()
+        lambda.bfinish = getPosition(Tokens[Index], 'left')
+        if Tokens[Index + 1] == 'end' then
+            local endLeft = getPosition(Tokens[Index], 'left')
+            local endRight = getPosition(Tokens[Index] + 2, 'right')
+            lambda.keyword[3] = endLeft
+            lambda.keyword[4] = endRight
+            lambda.finish = endRight
+            Index = Index + 2
+        else
+            lambda.finish = lastRightPosition()
+            missEnd(lambdaLeft, lambdaRight)
+        end
+    else
+        local child = parseExp()
+        popChunk()
+        if child then
+            local rtn = {
+                type   = 'return',
+                start  = child.start,
+                finish = child.finish,
+                parent = lambda,
+                [1]    = child,
+            }
+            child.parent = rtn
+            lambda[1] = rtn
+            lambda.returns = { rtn }
+            lambda.finish = child.finish
+            lambda.keyword[3] = child.finish
+            lambda.keyword[4] = child.finish
+        else
+            lambda.finish = lastRightPosition()
+            missExp()
+        end
+        lambda.bfinish = getPosition(Tokens[Index], 'left')
+    end
+
+    LocalCount = LastLocalCount
+    return lambda
+end
+
 local function checkNeedParen(source)
     local token = Tokens[Index + 1]
     if  token ~= '.'
+    and token ~= '?.'
     and token ~= ':' then
         return source
     end
@@ -2886,6 +3043,11 @@ local function parseExpUnit()
 
     if token == 'function' then
         return parseFunction()
+    end
+
+    if token == 'fn'
+    or (token and CharMapWord[ssub(token, 1, 1)] and Tokens[Index + 3] == '=>') then
+        return parseLuaExLambda()
     end
 
     -- FIXME: Use something other than nonstandardSymbol to check for lambda support
@@ -3375,6 +3537,9 @@ local function compileExpAsAction(exp)
     end
 
     if exp.type == 'binary' then
+        if exp.op.type == '|>' then
+            return exp
+        end
         if GetToSetMap[exp[1].type] then
             local op = exp.op
             if op.type == '==' then
@@ -4616,6 +4781,14 @@ local function initState(lua, version, options)
     if not state.options.nonstandardSymbol then
         state.options.nonstandardSymbol = {}
     end
+    state.options.nonstandardSymbol['+='] = true
+    state.options.nonstandardSymbol['-='] = true
+    state.options.nonstandardSymbol['*='] = true
+    state.options.nonstandardSymbol['/='] = true
+    state.options.nonstandardSymbol['??'] = true
+    state.options.nonstandardSymbol['?.'] = true
+    state.options.nonstandardSymbol['|>'] = true
+    state.options.nonstandardSymbol['=>'] = true
     State = state
     if version == 'Lua 5.1' or version == 'LuaJIT' then
         state.ENVMode = '@fenv'

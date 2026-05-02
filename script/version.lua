@@ -21,7 +21,7 @@ local m = {}
 
 function m.getVersion()
     if not m.version then
-        m.version = loadVersion() or '<Unknown>'
+        m.version = '0.1.1-luex'
     end
 
     return m.version

@@ -1,4 +1,6 @@
-# lua-language-server
+# LuexLS
+
+LuexLS is a LuaLS fork for LuaEx. Original LuaLS authorship and copyright are preserved; LuaEx/LuexLS modifications are copyright (c) 2026 enso-x.
 
 ![build](https://img.shields.io/github/actions/workflow/status/LuaLS/lua-language-server/.github%2Fworkflows%2Fbuild.yml)
 ![Version (including pre-releases)](https://img.shields.io/visual-studio-marketplace/v/sumneko.lua)

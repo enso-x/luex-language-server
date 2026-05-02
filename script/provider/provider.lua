@@ -128,7 +128,7 @@ m.register 'initialize' {
         local response = {
             capabilities = cap.getProvider(),
             serverInfo   = {
-                name    = 'sumneko.lua',
+                name    = 'luex-language-server',
                 version = version.getVersion(),
             },
         }
